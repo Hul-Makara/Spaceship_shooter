@@ -20,6 +20,7 @@ PROJECT FILES
     powerup.py ............... Falling power-up collectibles (Shield / Double Shot)
 """
 import math
+import os
 import random
 import sys
 
@@ -55,12 +56,28 @@ class SimpleStarShooter:
         pygame.display.set_caption("Simple Star Shooter")
         self.clock = pygame.time.Clock()
         self.fonts = {}
+        self.bg_image, self.bg_flipped = self._load_background()
+        self.bg_y = 0.0
         # Background stars: [x, y, fall_speed]
         self.stars = [[random.randint(0, WIDTH), random.randint(0, HEIGHT), random.uniform(0.6, 2.8)]
                       for _ in range(70)]
         self.high_score = 0
         self.state = "menu"     # One of: menu / playing / level_clear / game_over / victory
         self.reset_game()
+
+    @staticmethod
+    def _load_background():
+        """Load, aspect-crop to 800x600, and prepare a seamless scrolling nebula pair."""
+        bg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Image", "galaxynebula.jpeg")
+        img = pygame.image.load(bg_path)
+        if pygame.display.get_surface():
+            img = img.convert()
+        # Scale by height first, then center-crop width so spiral galaxies aren't stretched
+        scaled_w = max(WIDTH, int(img.get_width() * HEIGHT / img.get_height()))
+        img = pygame.transform.smoothscale(img, (scaled_w, HEIGHT))
+        crop_x = (scaled_w - WIDTH) // 2
+        bg = img.subsurface(pygame.Rect(crop_x, 0, WIDTH, HEIGHT)).copy()
+        return bg, pygame.transform.flip(bg, False, True)
 
     def font(self, size):
         """Return a cached Pygame font for the given pixel size."""
@@ -140,6 +157,9 @@ class SimpleStarShooter:
 
     def update(self, keys):
         """Advance background stars and run gameplay logic when playing."""
+        # Slowly scroll the galaxy background seamlessly across a 2-screen loop
+        self.bg_y = (self.bg_y + 0.5) % (HEIGHT * 2)
+
         # Scroll background stars continuously on all screens
         for s in self.stars:
             s[1] += s[2]
@@ -247,7 +267,12 @@ class SimpleStarShooter:
 
     def draw(self):
         """Render background stars and the active screen (menu, gameplay, or end screen)."""
-        self.screen.fill(BG)
+        # Draw two alternating (normal + mirrored) background tiles for seamless scrolling
+        y = int(self.bg_y)
+        self.screen.blit(self.bg_image, (0, y))
+        self.screen.blit(self.bg_flipped, (0, y - HEIGHT))
+        self.screen.blit(self.bg_image, (0, y - HEIGHT * 2))
+
         for x, y, spd in self.stars:
             c = int(80 + spd * 55)
             pygame.draw.circle(self.screen, (c, c, c), (int(x), int(y)), 1 if spd < 2 else 2)
